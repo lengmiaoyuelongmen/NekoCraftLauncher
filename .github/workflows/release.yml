@@ -5,9 +5,8 @@ name: Release
 # 但会跑完整单测 + 架构守卫 + 文案基线，任何一项失败都不会发版。
 
 on:
-  push:
-    tags:
-      - "v*"
+  # 只在手动触发时跑：本项目的发版由本地管线产出签名资产，
+  # 以前 tag 触发会和 gh release create 抢同一个资产名（422 already exists）。
   workflow_dispatch:
     inputs:
       version:
