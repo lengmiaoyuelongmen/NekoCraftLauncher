@@ -40,6 +40,10 @@ if (Test-Path $icon) { $args += @("--icon", $icon) }
 & "$JavaHome\bin\jpackage.exe" @args
 if ($LASTEXITCODE -ne 0) { throw "jpackage failed with exit code $LASTEXITCODE" }
 
+# 版本守卫：打包产物自报版本必须与代码一致（2.39.0 事故的教训）
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "scripts\check-version.ps1") -AppDir (Join-Path $dest "NekoCraftLauncher") -Expected $AppVersion
+if ($LASTEXITCODE -ne 0) { throw "版本不一致，停止打包" }
+
 $exe = Join-Path $dest "NekoCraftLauncher\NekoCraftLauncher.exe"
 $zip = Join-Path $root "release\NekoCraftLauncher-exe.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }

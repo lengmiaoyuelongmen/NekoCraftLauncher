@@ -338,6 +338,9 @@ public class HelloApplication extends Application {
   private VBox downloadBarPanel;
   private int lastLaunchLogStart;
   private long gameStartAt;
+  /** 当前正在等待的微软设备码（用于失败/成功时关掉弹窗）。 */
+  private String pendingDeviceCode;
+
   private long launchPrepareStart;
   /** 准备阶段的兜底看门狗：超时就收场，绝不把界面永远留在「运行中」。 */
   private javafx.animation.PauseTransition prepareWatchdog;
@@ -2081,6 +2084,64 @@ private static void setFlexible(Node node, boolean on) {
     this.applyLogExpanded(this.config.isLogExpanded());
     logContainer.setMinWidth(0.0);
     return logContainer;
+  }
+  /** 登录过程中弹出的「设备码」面板：把代码摆到眼前，并支持一键复制。 */
+  private void showDeviceCodePanel(String code, String url) {
+    this.logLine(I18n.t("auth.device.logCopied", "📋 已把代码复制到剪贴板：") + code);
+    Label codeLabel = new Label(code);
+    codeLabel.setStyle("-fx-font-family: 'Consolas', monospace; -fx-font-size: 22px;"
+        + " -fx-font-weight: bold; -fx-text-fill: -app-accent;");
+    Label hint = new Label(I18n.t("auth.device.hint",
+        I18n.t("auth.device.hint2", "已经在浏览器打开登录页：把下面的代码粘进去并允许访问即可。")
+            + "\n"
+            + I18n.t("auth.device.hint3", "代码已复制到剪贴板，页面里直接 Ctrl+V。等待授权中…")));
+    hint.setWrapText(true);
+    hint.setStyle("-fx-text-fill: -app-text-2; -fx-font-size: 11.5px;");
+    javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(10, codeLabel, hint);
+    box.setPrefWidth(420);
+    com.example.demo.ui.shell.InAppDialog.customSized(
+        com.example.demo.ui.shell.InAppDialog.globalHost(),
+        I18n.t("auth.device.title", "微软登录 · 输入代码"),
+        box,
+        java.util.List.of(
+            com.example.demo.ui.shell.InAppDialog.Action.primary(
+                I18n.t("auth.device.copy", "再复制一次"),
+                () -> {
+                  com.example.demo.core.auth.MicrosoftAuth.copyToClipboard(code);
+                  Toast.ok(I18n.t("auth.device.copied", "代码已复制"));
+                }),
+            com.example.demo.ui.shell.InAppDialog.Action.secondary(
+                I18n.t("auth.device.open", "打开登录页"),
+                () -> {
+                  try {
+                    java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));
+                  } catch (Exception ignored) {
+                    // 打不开就让用户手动访问
+                  }
+                })),
+        null,
+        340,
+        460);
+  }
+
+  /** 从登录日志里识别设备码与结束信号，驱动弹窗显示 / 关闭。 */
+  private void handleAuthLogLine(String msg) {
+    if (msg == null) {
+      return;
+    }
+    String label = I18n.t("auth.code.label", "输入代码: ");
+    if (msg.contains(label)) {
+      String code = msg.substring(msg.indexOf(label) + label.length()).trim();
+      this.pendingDeviceCode = code;
+      this.showDeviceCodePanel(code, "https://www.microsoft.com/link");
+    } else if (msg.contains(I18n.t("auth.done.ok", "登录成功"))
+        || msg.contains(I18n.t("auth.done.fail", "登录失败"))
+        || msg.contains(I18n.t("auth.done.cancel", "已取消"))) {
+      if (this.pendingDeviceCode != null) {
+        this.pendingDeviceCode = null;
+        com.example.demo.ui.shell.InAppDialog.closeAll();
+      }
+    }
   }
   /** 命令栏提交：AI 开启时发给模型，否则当启动器 / 游戏命令执行。 */
   private void handleCommandInput(String text) {
@@ -5276,7 +5337,10 @@ private static void setFlexible(Node node, boolean on) {
             username,
             password,
             serverUrl,
-            msg -> Platform.runLater(() -> this.logArea.appendText(msg + "\n")))
+            msg -> Platform.runLater(() -> {
+              this.logArea.appendText(msg + "\n");
+              this.handleAuthLogLine(msg);
+            }))
         .thenAccept(
             session ->
                 Platform.runLater(
