@@ -1148,6 +1148,23 @@ if (this.versionComboBox != null && this.versionComboBox.getItems().isEmpty()) {
           long firstFrame = com.example.demo.Launcher.sinceStartMs();
           System.out.println("STARTUP first-frame " + firstFrame + " ms");
           // 三段计时：配置加载 / 场景构建 / 首页构建（首帧 - 前两段）
+          // 同时写一份到文件：打包后的 exe 没有 stdout，只能靠文件量真实启动耗时
+          try {
+            java.io.File log = new java.io.File(new java.io.File(com.example.demo.core.app.LauncherConfig.load().getGameDir()), "startup-timing.log");
+            java.util.List<String> lines = new java.util.ArrayList<>();
+            if (log.isFile()) {
+              lines.addAll(java.nio.file.Files.readAllLines(log.toPath()));
+            }
+            lines.add(com.example.demo.core.app.AppVersion.CURRENT + " first-frame=" + firstFrame
+                    + "ms config=" + com.example.demo.Launcher.configLoadMs()
+                    + "ms scene=" + sceneMs + "ms");
+            while (lines.size() > 20) {
+              lines.remove(0);
+            }
+            java.nio.file.Files.write(log.toPath(), lines, java.nio.charset.StandardCharsets.UTF_8);
+          } catch (Exception ignored) {
+            // 写不进文件不影响启动
+          }
           System.out.println("TIMING startEnter=" + startEnter + "ms rootBuilt=" + rootBuilt
                   + "ms sceneMs=" + sceneMs);
           // -Dmc.exitAfterInit=1：打印完计时就退出，用来生成 CDS 归档 / 跑基准

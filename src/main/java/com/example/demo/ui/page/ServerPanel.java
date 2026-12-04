@@ -821,8 +821,15 @@ public final class ServerPanel {
         javafx.scene.control.Spinner<Integer> maxDamage =
                 new javafx.scene.control.Spinner<>(0, 32000, Math.max(0, meta.maxDamage()));
         maxDamage.setPrefWidth(100);
+        javafx.scene.control.CheckBox unbreakable = new javafx.scene.control.CheckBox(
+                I18n.t("server.player.unbreakable", "无法破坏"));
+        try {
+            unbreakable.setSelected(PlayerInventory.isUnbreakable(dat, slot.slot()));
+        } catch (Exception ignored) {
+            // 读不到就保持未勾选
+        }
         HBox metaRow = new HBox(8, customName, new Label(I18n.t("server.player.damage", "已损耗")), damage,
-                new Label(I18n.t("server.player.maxDamage", "上限")), maxDamage);
+                new Label(I18n.t("server.player.maxDamage", "上限")), maxDamage, unbreakable);
         metaRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         HBox.setHgrow(customName, javafx.scene.layout.Priority.ALWAYS);
         // 描述行（Lore）：每行一条，空白行自动忽略
@@ -871,6 +878,8 @@ public final class ServerPanel {
                                                 lore.add(line.trim());
                                             }
                                         }
+                                        PlayerInventory.setUnbreakable(dat, slot.slot(),
+                                                unbreakable.isSelected());
                                         PlayerInventory.applyLore(dat, slot.slot(), lore);
                                         PlayerInventory.applyEnchants(dat, slot.slot(), next);
                                         Toast.ok(I18n.t("server.player.enchantSaved", "附魔已保存"));

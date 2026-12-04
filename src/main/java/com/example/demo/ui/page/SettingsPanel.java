@@ -441,10 +441,18 @@ public final class SettingsPanel extends VBox {
 
     /** 页签 key → 中文标签；英文走语言包，中文作为兜底。 */
     private static final String[][] TAB_LABELS = {
-        {"launch", "启动"}, {"java", "Java"}, {"manage", "管理"}, {"lan", "联机"},
-        {"ai", "AI"}, {"ui", "个性化"}, {"language", "语言"}, {"misc", "杂项"},
-        {"about", "软件信息"}, {"update", "软件更新"}, {"feedback", "反馈"},
-        {"logs", "查看日志"}
+        {"launch", I18n.t("settings.tab.launch", "启动")},
+        {"java", "Java"},
+        {"manage", I18n.t("settings.tab.manage", "管理")},
+        {"lan", I18n.t("settings.tab.lan", "联机")},
+        {"ai", "AI"},
+        {"ui", I18n.t("settings.tab.ui", "个性化")},
+        {"language", I18n.t("settings.tab.language", "语言")},
+        {"misc", I18n.t("settings.tab.misc", "杂项")},
+        {"about", I18n.t("settings.tab.about", "软件信息")},
+        {"update", I18n.t("settings.tab.update", "软件更新")},
+        {"feedback", I18n.t("settings.tab.feedback", "反馈")},
+        {"logs", I18n.t("settings.tab.logs", "查看日志")}
     };
 
     private static String tabLabel(String key) {

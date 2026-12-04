@@ -462,6 +462,41 @@ public final class PlayerInventory {
         }
         return removed;
     }
+    /** 读取「无法破坏」标记（tag.Unbreakable）。 */
+    @SuppressWarnings("unchecked")
+    public static boolean isUnbreakable(File dat, int slot) throws IOException {
+        Map<String, Object> item = findItem(Nbt.read(dat), slot);
+        if (item == null || !(item.get("tag") instanceof Map<?, ?> rawTag)) {
+            return false;
+        }
+        Object flag = ((Map<String, Object>) rawTag).get("Unbreakable");
+        return flag instanceof Byte value && value != 0;
+    }
+
+    /** 设置 / 清除「无法破坏」标记。 */
+    @SuppressWarnings("unchecked")
+    public static void setUnbreakable(File dat, int slot, boolean unbreakable) throws IOException {
+        Map<String, Object> root = Nbt.read(dat);
+        Map<String, Object> item = findItem(root, slot);
+        if (item == null) {
+            throw new IOException("槽位 " + slot + " 没有物品");
+        }
+        Map<String, Object> tag = item.get("tag") instanceof Map<?, ?> rawTag
+                ? (Map<String, Object>) rawTag
+                : new LinkedHashMap<>();
+        if (unbreakable) {
+            tag.put("Unbreakable", (byte) 1);
+        } else {
+            tag.remove("Unbreakable");
+        }
+        if (tag.isEmpty()) {
+            item.remove("tag");
+        } else {
+            item.put("tag", tag);
+        }
+        backup(dat);
+        Nbt.write(dat, root);
+    }
     /** 在根的 Inventory 里按槽位找物品。 */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> findItem(Map<String, Object> root, int slot) {

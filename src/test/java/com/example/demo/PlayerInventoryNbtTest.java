@@ -195,4 +195,17 @@ class PlayerInventoryNbtTest {
         assertEquals(1, PlayerInventory.read(dat).size());
         assertEquals(0, PlayerInventory.removeAll(dat, "minecraft:apple"));
     }
+    @Test
+    void unbreakableFlagRoundTrips(@TempDir Path root) throws Exception {
+        File dat = playerDat(root, "aabbccdd-1111-2222-3333-444444444444");
+        assertTrue(!PlayerInventory.isUnbreakable(dat, 0));
+        PlayerInventory.setUnbreakable(dat, 0, true);
+        assertTrue(PlayerInventory.isUnbreakable(dat, 0));
+        // 其它槽位不受影响
+        assertTrue(!PlayerInventory.isUnbreakable(dat, 5));
+        PlayerInventory.setUnbreakable(dat, 0, false);
+        assertTrue(!PlayerInventory.isUnbreakable(dat, 0));
+        // 物品还在
+        assertEquals(2, PlayerInventory.read(dat).size());
+    }
 }
