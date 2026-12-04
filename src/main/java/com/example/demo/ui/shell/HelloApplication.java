@@ -2085,8 +2085,29 @@ private static void setFlexible(Node node, boolean on) {
     logContainer.setMinWidth(0.0);
     return logContainer;
   }
+  /** 复制文本到系统剪贴板（JavaFX，失败退回 AWT）。 */
+  private void copyToClipboard(String text) {
+    if (text == null || text.isBlank()) {
+      return;
+    }
+    try {
+      javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+      content.putString(text);
+      javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+      return;
+    } catch (Exception ignored) {
+      // 交给 AWT
+    }
+    try {
+      java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+          .setContents(new java.awt.datatransfer.StringSelection(text), null);
+    } catch (Exception ignored) {
+      // 两边都失败就算了，面板上还能手动复制
+    }
+  }
   /** 登录过程中弹出的「设备码」面板：把代码摆到眼前，并支持一键复制。 */
   private void showDeviceCodePanel(String code, String url) {
+    this.copyToClipboard(code);
     this.logLine(I18n.t("auth.device.logCopied", "📋 已把代码复制到剪贴板：") + code);
     Label codeLabel = new Label(code);
     codeLabel.setStyle("-fx-font-family: 'Consolas', monospace; -fx-font-size: 22px;"
@@ -2107,7 +2128,7 @@ private static void setFlexible(Node node, boolean on) {
             com.example.demo.ui.shell.InAppDialog.Action.primary(
                 I18n.t("auth.device.copy", "再复制一次"),
                 () -> {
-                  com.example.demo.core.auth.MicrosoftAuth.copyToClipboard(code);
+                  this.copyToClipboard(code);
                   Toast.ok(I18n.t("auth.device.copied", "代码已复制"));
                 }),
             com.example.demo.ui.shell.InAppDialog.Action.secondary(

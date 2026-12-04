@@ -80,47 +80,6 @@ public final class MicrosoftAuth {
         });
     }
 
-    /** 把设备码放进系统剪贴板；JavaFX 不可用时退回到 AWT。 */
-    public static boolean copyToClipboard(String text) {
-        if (text == null || text.isBlank()) {
-            return false;
-        }
-        try {
-            if (javafx.application.Platform.isFxApplicationThread()) {
-                javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
-                content.putString(text);
-                javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
-                return true;
-            }
-            java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
-            boolean[] ok = {false};
-            javafx.application.Platform.runLater(() -> {
-                try {
-                    javafx.scene.input.ClipboardContent content =
-                            new javafx.scene.input.ClipboardContent();
-                    content.putString(text);
-                    javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
-                    ok[0] = true;
-                } catch (Exception ignored) {
-                    // 交给下面的 AWT 兜底
-                } finally {
-                    latch.countDown();
-                }
-            });
-            if (latch.await(3, java.util.concurrent.TimeUnit.SECONDS) && ok[0]) {
-                return true;
-            }
-        } catch (Throwable ignored) {
-            // JavaFX 没初始化时会抛，继续走 AWT
-        }
-        try {
-            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
-                    .setContents(new java.awt.datatransfer.StringSelection(text), null);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
     /** 设备码 + 发码时用的 client id（轮询必须用同一个）。 */
     private record IssuedDeviceCode(MicrosoftAuthProtocol.DeviceCode code, String clientId) {
     }
@@ -138,12 +97,6 @@ public final class MicrosoftAuth {
         log.accept("🛰 登录线路：" + result.endpoint().label() + "（" + result.latencyMs() + "ms）");
         log.accept("🔗 请访问: " + device.verificationUri());
         log.accept("🔑 " + com.example.demo.core.i18n.I18n.t("auth.code.label", "输入代码: ") + device.userCode());
-        log.accept("🔑 " + com.example.demo.core.i18n.I18n.t("auth.code.label", "输入代码: ") + device.userCode());
-        // 设备码流程最烦的是抄代码：直接放进剪贴板，用户到页面里 Ctrl+V 即可
-        boolean copied = copyToClipboard(device.userCode());
-        log.accept(copied
-                ? com.example.demo.core.i18n.I18n.t("auth.code.copied", "📋 代码已复制到剪贴板，页面里直接 Ctrl+V")
-                : com.example.demo.core.i18n.I18n.t("auth.code.copyFailed", "📋 自动复制失败，请手动抄写代码"));
         try {
             java.awt.Desktop.getDesktop().browse(URI.create(device.verificationUri()));
         } catch (Exception ignored) {
