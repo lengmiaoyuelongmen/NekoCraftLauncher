@@ -27,12 +27,14 @@ public final class MicrosoftAuth {
     private MicrosoftAuth() {
     }
 
+    /** 每次登录最多自动换几次设备码（微软的验证页偶发 1086，换个码往往就好了）。 */
+    private static final int MAX_DEVICE_CODE_ATTEMPTS = 3;
+
     public static CompletableFuture<UserSession> loginAsync(Consumer<String> log) {
         return CompletableFuture.supplyAsync(() -> {
             ResilientAuthClient client = ResilientAuthClient.defaults(log);
             try {
-                IssuedDeviceCode issued = requestDeviceCode(client, log);
-                String microsoftToken = waitForToken(client, issued, log);
+                String microsoftToken = acquireMicrosoftToken(client, log);
 
                 // 3. Xbox Live
                 ResilientAuthClient.Result xbl = client.postJson(AuthStage.XBOX_LIVE,
@@ -80,6 +82,54 @@ public final class MicrosoftAuth {
         });
     }
 
+    /**
+     * 取微软令牌；设备码过期或被吊销时自动换一个新码重试（最多 3 次）。
+     *
+     * <p>用户在验证页遇到「暂时出现问题（1086）」时，往往重新申请一次码就能过，
+     * 所以这里不直接失败，而是换码后继续轮询，并把新码写进日志（界面弹窗会跟着刷新）。
+     */
+    private static String acquireMicrosoftToken(ResilientAuthClient client, Consumer<String> log) {
+        Exception last = null;
+        for (int attempt = 1; attempt <= MAX_DEVICE_CODE_ATTEMPTS; attempt++) {
+            IssuedDeviceCode issued = requestDeviceCode(client, log);
+            try {
+                return waitForToken(client, issued, log);
+            } catch (DeviceCodeExpired expired) {
+                last = expired;
+                log.accept("♻ 设备码过期，正在换一个新码（第 " + attempt + "/"
+                        + MAX_DEVICE_CODE_ATTEMPTS + " 次）…");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("登录被中断", interrupted);
+            }
+        }
+        throw new IllegalStateException("连续 " + MAX_DEVICE_CODE_ATTEMPTS
+                + " 次设备码都过期了，请检查系统时间是否正确，然后重试", last);
+    }
+
+    /** 设备码到期（不是授权失败）。 */
+    private static final class DeviceCodeExpired extends Exception {
+        DeviceCodeExpired(String message) {
+            super(message);
+        }
+    }
+    /**
+     * 生成「代码已预填」的验证链接。
+     *
+     * <p>微软设备码页支持 {@code ?otc=CODE} 预填，用户点开就能直接点允许；
+     * 比「复制代码 → 打开页面 → 粘贴」少两步，也能避开验证页的旧状态。
+     */
+    public static String linkWithCode(String userCode, String verificationUri) {
+        String base = verificationUri == null || verificationUri.isBlank()
+                ? "https://www.microsoft.com/link"
+                : verificationUri.trim();
+        if (userCode == null || userCode.isBlank()) {
+            return base;
+        }
+        String separator = base.contains("?") ? "&" : "?";
+        return base + separator + "otc=" + java.net.URLEncoder.encode(userCode.trim(),
+                java.nio.charset.StandardCharsets.UTF_8);
+    }
     /** 设备码 + 发码时用的 client id（轮询必须用同一个）。 */
     private record IssuedDeviceCode(MicrosoftAuthProtocol.DeviceCode code, String clientId) {
     }
@@ -97,10 +147,17 @@ public final class MicrosoftAuth {
         log.accept("🛰 登录线路：" + result.endpoint().label() + "（" + result.latencyMs() + "ms）");
         log.accept("🔗 请访问: " + device.verificationUri());
         log.accept("🔑 " + com.example.demo.core.i18n.I18n.t("auth.code.label", "输入代码: ") + device.userCode());
+        // 带 otc 参数的链接会把代码**预填**进验证页，省掉复制粘贴，也绕开 1086 那种页面状态问题
+        String direct = linkWithCode(device.userCode(), device.verificationUri());
+        log.accept("🔗 直达链接（代码已预填）: " + direct);
         try {
-            java.awt.Desktop.getDesktop().browse(URI.create(device.verificationUri()));
+            java.awt.Desktop.getDesktop().browse(URI.create(direct));
         } catch (Exception ignored) {
-            // 浏览器打不开时仍可在日志里手动访问
+            try {
+                java.awt.Desktop.getDesktop().browse(URI.create(device.verificationUri()));
+            } catch (Exception alsoIgnored) {
+                // 浏览器打不开时仍可在日志里手动访问
+            }
         }
         return new IssuedDeviceCode(device, result.endpoint().clientId());
     }
@@ -113,7 +170,8 @@ public final class MicrosoftAuth {
      */
     private static String waitForToken(ResilientAuthClient client,
                                        IssuedDeviceCode issued,
-                                       Consumer<String> log) throws InterruptedException {
+                                       Consumer<String> log)
+            throws InterruptedException, DeviceCodeExpired {
         MicrosoftAuthProtocol.DeviceCode device = issued.code();
         String pinnedClientId = issued.clientId();
         long deadline = System.currentTimeMillis() + DEVICE_CODE_MAX_WAIT_MS;
@@ -139,7 +197,7 @@ public final class MicrosoftAuth {
                         "微软授权失败: " + MicrosoftAuthProtocol.pollError(result.body()));
             }
         }
-        throw new IllegalStateException("设备码已过期（15 分钟），请重新发起登录");
+        throw new DeviceCodeExpired("设备码已过期（15 分钟）");
     }
 
     private static String errorCode(String body) {

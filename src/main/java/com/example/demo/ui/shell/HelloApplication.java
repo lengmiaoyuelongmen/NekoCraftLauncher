@@ -2132,6 +2132,15 @@ private static void setFlexible(Node node, boolean on) {
                   Toast.ok(I18n.t("auth.device.copied", "代码已复制"));
                 }),
             com.example.demo.ui.shell.InAppDialog.Action.secondary(
+                I18n.t("auth.device.openDirect", "用代码打开"), () -> {
+                  try {
+                    java.awt.Desktop.getDesktop().browse(java.net.URI.create(
+                        com.example.demo.core.auth.MicrosoftAuth.linkWithCode(code, url)));
+                  } catch (Exception ignored) {
+                    // 打不开时用户还能手动访问
+                  }
+                }),
+            com.example.demo.ui.shell.InAppDialog.Action.secondary(
                 I18n.t("auth.device.open", "打开登录页"),
                 () -> {
                   try {
