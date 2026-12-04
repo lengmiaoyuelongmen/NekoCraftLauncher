@@ -805,6 +805,44 @@ public final class SettingsPanel extends VBox {
         Button exportInstanceSettings = smallButton(
                 I18n.t("settings.instances.export", "导出实例设置"));
         exportInstanceSettings.setOnAction(e -> exportInstanceSettings());
+        Button probeAuth = smallButton(I18n.t("settings.authProbe", "测试登录线路"));
+        probeAuth.setOnAction(e -> {
+            probeAuth.setDisable(true);
+            javafx.scene.control.Label out = new javafx.scene.control.Label(
+                    I18n.t("settings.authProbe.running", "正在探测微软登录线路…"));
+            out.setWrapText(true);
+            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(8, out);
+            box.setPrefWidth(460);
+            com.example.demo.ui.shell.InAppDialog.customSized(
+                    com.example.demo.ui.shell.InAppDialog.globalHost(),
+                    I18n.t("settings.authProbe.title", "登录线路自检"),
+                    box,
+                    java.util.List.of(com.example.demo.ui.shell.InAppDialog.Action.secondary(
+                            I18n.t("common.close", "关闭"), null)),
+                    null,
+                    520,
+                    320);
+            java.util.concurrent.CompletableFuture
+                    .supplyAsync(com.example.demo.core.auth.AuthLineProbe::probe)
+                    .thenAccept(lines -> javafx.application.Platform.runLater(() -> {
+                        probeAuth.setDisable(false);
+                        StringBuilder text = new StringBuilder();
+                        text.append(I18n.t("settings.authProbe.proxy", "当前代理："))
+                                .append(com.example.demo.core.auth.AuthLineProbe.proxySummary())
+                                .append("\n\n");
+                        for (com.example.demo.core.auth.AuthLineProbe.LineResult line : lines) {
+                            text.append(line.ok() ? "✅ " : "❌ ")
+                                    .append(line.host())
+                                    .append("  ").append(line.ms()).append(" ms  ")
+                                    .append(line.detail()).append("\n");
+                        }
+                        boolean anyOk = lines.stream().anyMatch(
+                                com.example.demo.core.auth.AuthLineProbe.LineResult::ok);
+                        text.append("\n").append(anyOk
+                                ? I18n.t("settings.authProbe.ok", "至少一条线路可用，正版登录应能进行")
+                                : I18n.t("settings.authProbe.fail", "全部连不上：请检查代理软件是否在运行（系统代理或 HTTPS_PROXY）"));
+                    }));
+        });
         Button importInstanceSettings = smallButton(
                 I18n.t("settings.instances.import", "导入实例设置"));
         importInstanceSettings.setOnAction(e -> importInstanceSettings());
@@ -812,6 +850,8 @@ public final class SettingsPanel extends VBox {
         VBox card = card(
                 section(I18n.t("settings.instances.section", "实例设置包")),
                 new HBox(10, exportInstanceSettings, importInstanceSettings),
+                section(I18n.t("settings.authProbe.section", "登录线路")),
+                probeAuth,
                 hint(I18n.t("settings.instances.hint",
                         "只打包各实例的 instance.json（内存/JVM/Java/游戏参数/隔离），不含模组与世界")),
                 section("下载"),
